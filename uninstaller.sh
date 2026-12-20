@@ -13,6 +13,7 @@ rm -f /etc/systemd/system/{sub-convert.service,sub-convert.timer,sub-http.servic
 rm -f /usr/local/bin/{vpntester,sub-convert,enable-sub-import}
 rm -f /etc/home-vpn.env
 rm -rf /usr/local/etc/v2raya
+rm -f /etc/sysctl.d/99-v2raya-gateway.conf
 systemctl daemon-reload
 
 echo "Всё успешно удалено"

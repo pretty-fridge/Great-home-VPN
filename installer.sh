@@ -9,12 +9,12 @@ declare -A SYSTEMD_SHA256=(
   ["sub-convert.service"]="7e6c5224c1e3fcb7535fe8266a5386ced4bb8d4ad5ca89aef5d2e5d116aff9fd"
   ["sub-convert.timer"]="d49ff5ad2574460768503b3b2db09d16164b9de7397bedf9dcd6d68b3d224836"
   ["sub-http.service"]="57394aeddca15f8969d1c699d27e944d39c742ced9ec4e9a4c8d315fc437ad93"
-  ["vpntester.service"]="854b82639aa68e415b36b55ac6635510f5da30e018ce5d6b286a51fdfe14649c"
+  ["vpntester.service"]="e3c6f2fbdf9c294130639c709af9523123e6b3bb766a04068bfbaec1c5c5b0a7"
   ["vpntester.timer"]="8e9dfc80710a76c23ce38be02bf85e2130617b52c48de393344dcbe495f0443b"
 )
 
 declare -A SCRIPTS_SHA256=(
-  ["sub-convert"]="e7779960571f010fad5040bb3f651e4831ff54a99e0b73d509e5d4d6546ae4df"
+  ["sub-convert"]="cbe9483eaad0a01b04a98b2ff016709ef1a2cf608491e3cafdcc55785eae9970"
   ["vpntester"]="ee6870278e1d9774d526bca0465a2058b92a05979e9f34952b9991f895ebe497"
   ["example.env"]="f88d1273cfbf4c022ff3a023881398430b0abbf1ddf1c41faf9210b6996f4ba0"
   ["RoutingA.txt"]="150259da9ec0875f2c61cf7ec7887e421fa36e1543d1f77efa4ad2a3be9278db"
@@ -157,6 +157,7 @@ fi
 
 systemctl enable --now v2raya
 wait_for_v2raya
+groupadd matrix-notify
 
 # Загрузка и проверка хеша для systemd файлов
 echo "Загружаю и проверяю systemd конфиги"

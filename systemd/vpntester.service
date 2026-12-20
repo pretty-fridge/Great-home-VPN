@@ -6,6 +6,6 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 User=__USER__
-Group=matrix-notify
+SupplementaryGroups=matrix-notify
 ExecStart=/usr/local/bin/vpntester
 
