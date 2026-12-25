@@ -15,10 +15,10 @@ declare -A SYSTEMD_SHA256=(
 
 declare -A SCRIPTS_SHA256=(
   ["sub-convert"]="a817439ebfd53726863ac8b2a9a018f0f72c81289d674f331be1db418de5efab"
-  ["vpntester"]="ee6870278e1d9774d526bca0465a2058b92a05979e9f34952b9991f895ebe497"
+  ["vpntester"]="b1a11e1f3e8cd90a2486a4d38adb1e17654045c25b2744cd29dbcedc72f8513e"
   ["example.env"]="f88d1273cfbf4c022ff3a023881398430b0abbf1ddf1c41faf9210b6996f4ba0"
   ["RoutingA.txt"]="150259da9ec0875f2c61cf7ec7887e421fa36e1543d1f77efa4ad2a3be9278db"
-  ["enable-sub-import"]="b1a11e1f3e8cd90a2486a4d38adb1e17654045c25b2744cd29dbcedc72f8513e"
+  ["enable-sub-import"]="6ba0ef72d0700e2283fe98c6f156b81bc52c6a74271b2e2ce834e0dfbec22b77"
 )
 
 declare -A DNS_SHA256=(
@@ -162,6 +162,12 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+IS_UPDATE=false
+if [ -f "/etc/home-vpn.env" ]; then
+  IS_UPDATE=true
+  echo "Запуск в режиме обновления..."
+fi
+
 IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
 if [ -z "$IP" ]; then
   echo "Ошибка: не удалось определить локальный IP-адрес сервера." >&2
@@ -218,9 +224,9 @@ EOF
 sysctl --system
 
 echo "Файлы systemd успешно проверены и установлены"
-
 ADMIN_USER="admin"
-ADMIN_PASS="$(openssl rand -hex 10)"
+ADMIN_PASS=""
+TOKEN=""
 
 echo "Загружаю и проверяю скрипты"
 for file_name in "${!SCRIPTS_SHA256[@]}"; do
@@ -233,6 +239,12 @@ for file_name in "${!SCRIPTS_SHA256[@]}"; do
   fi
 
   if [ "$file_name" = "example.env" ]; then
+    if [ "$IS_UPDATE" = true ]; then
+      echo "Файл /etc/home-vpn.env уже существует — сохраняю текущие настройки."
+      continue
+    fi
+
+    ADMIN_PASS="$(openssl rand -hex 10)"
     printf "Настроить уведомления в Matrix? [y/N]: " > /dev/tty
     read -r REPLY < /dev/tty || REPLY=""
 
@@ -287,12 +299,23 @@ if [ ! -L /etc/resolv.conf ] || [ "$(readlink -f /etc/resolv.conf)" != "/run/sys
 fi
 
 
-echo "Настраиваю конфигурацию v2raya"
-set_base_settings || echo "Не удалось установить базовые настройки v2raya"
-set_tproxy_white_ip
-set_routinga
-echo "Конфигурация v2raya успешно завершена"
+if [ "$IS_UPDATE" = false ]; then
+  echo "Настраиваю конфигурацию v2raya"
+  set_base_settings || echo "Не удалось установить базовые настройки v2raya"
+  set_tproxy_white_ip
+  set_routinga
+  echo "Конфигурация v2raya успешно завершена"
+else
+  echo "Настройки v2rayA сохранены без изменений."
+fi
+
 systemctl restart systemd-resolved
 systemctl daemon-reload
 systemctl enable --now vpntester.timer
-print_finish_summary "http://$IP:2017" "$ADMIN_USER" "$ADMIN_PASS"
+systemctl try-restart sub-http.service sub-convert.timer vpntester.timer
+
+if [ "$IS_UPDATE" = false ]; then
+  print_finish_summary "http://$IP:2017" "$ADMIN_USER" "$ADMIN_PASS"
+else
+  printf '\nОбновление завершено. Веб-панель: http://%s:2017\n\n' "$IP"
+fi
