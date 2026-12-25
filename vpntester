@@ -24,8 +24,8 @@ is_running(){
 test_connection() {
 	curl -fsS --max-time 3 -o /dev/null "http://www.youtube.com/generate_204" 2>/dev/null || return 1
 	curl -fsS --max-time 3 -o /dev/null "https://api.telegram.org/" 2>/dev/null || return 1
-	curl -fsS --max-time 3 -o /dev/null "https://chatgpt.com" 2>/dev/null|| return 1
-	curl -fsS --max-time 3 -o /dev/null "https://claude.com" 2>/dev/null|| return 1
+	#curl -fsS --max-time 3 -o /dev/null "https://chatgpt.com" 2>/dev/null|| return 1
+	#curl -fsS --max-time 3 -o /dev/null "https://claude.com" 2>/dev/null|| return 1
 
 	return 0
 }
@@ -47,7 +47,7 @@ update_subscriptions(){
 }
 
 send_alert(){
-	local HS ROOM TXN ROOM_ENC PAYLOAD
+	local TXN ROOM_ENC PAYLOAD
 
 	ALERT_SERVICE="v2rayA updater"
 	TXN="$(date +%s%N)-$$"
@@ -150,12 +150,20 @@ main() {
 	fi
 
 	if ! find_alive; then
-		#sub-convert || { echo "VPN provider is unavailable"; return 1; }
-		sleep 1
-		add_servers
+		echo "update subscriptions"
 		update_subscriptions
+		sleep 2
+		add_servers
+		echo "Let's find alive servers"
 		find_alive || { echo "All VPN servers unavailable, VPN will be disabled"; return 1; }
 	fi
 }
 
-out=$(main) || { disable_vpn; send_alert "Couldn't update subscription or connect to VPN server:"$'\n\n'"$out"; exit 1; }
+if out=$(main 2>&1); then
+    printf '%s\n' "$out"
+else
+    printf '%s\n' "$out" >&2
+    disable_vpn
+    send_alert "Couldn't update subscription or connect to VPN server:"$'\n\n'"$out"
+    exit 1
+fi

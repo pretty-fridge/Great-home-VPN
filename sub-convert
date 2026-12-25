@@ -7,7 +7,7 @@ OUTDIR=/var/www/sub
 mkdir -p "$OUTDIR"
 #TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 
-curl -v --max-time 30 -A "v2rayN/6.0" \
+curl --max-time 30 -A "v2rayN/6.0" \
   -H "x-hwid: $HWID" -H "x-device-os: Linux" \
   -H "x-ver-os: Ubuntu 24.04" -H "x-device-model: Server" \
   "$URL" -o "$OUTDIR/sub.txt"

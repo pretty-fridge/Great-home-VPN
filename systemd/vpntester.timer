@@ -3,7 +3,7 @@ Description=Timer for periodically run VPN tester
 
 [Timer]
 OnBootSec=2min
-OnCalendar=*:0/3
+OnCalendar=*:0/5
 Persistent=true
 
 [Install]
