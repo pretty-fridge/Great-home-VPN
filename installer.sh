@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euo pipefail
+set -uo pipefail
 
 V2RAYA_INSTALLER_URL="https://github.com/v2rayA/v2rayA-installer/raw/main/installer.sh"
 MY_REPO="https://raw.githubusercontent.com/pretty-fridge/Great-home-VPN/main"
@@ -281,7 +281,7 @@ fi
 
 tmp_dns="$TMP_DIR/secure-dns.conf"
 dns_conf="/etc/systemd/resolved.conf.d/secure-dns.conf"
-wget -qO "$tmp_dns" "$MY_REPO/secure-dns.conf"
+wget -qO "$tmp_dns" "$MY_REPO/dns_conf/secure-dns.conf"
 
 if ! check_hash "$tmp_dns" DNS_SHA256; then
   exit 1
