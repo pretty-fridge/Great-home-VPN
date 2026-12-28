@@ -266,6 +266,8 @@ for file_name in "${!SCRIPTS_SHA256[@]}"; do
   if ! check_hash "$tmp_file" SCRIPTS_SHA256; then
     exit 1
   fi
+  cp "$tmp_file" "$dest_file"
+  chmod 755 "$dest_file"
 done
 
 
@@ -277,7 +279,7 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
   #dest_file="/usr/local/bin/$file_name"
 
   if [ "$file_name" = "secure-dns.conf" ]; then
-    wget -O "$tmp_file" "$MY_REPO/config/dns/secure-dns.conf"
+    wget -qO "$tmp_file" "$MY_REPO/config/dns/secure-dns.conf"
     if ! check_hash "$tmp_file" CONFIG_SHA256; then
       exit 1
     fi
@@ -287,7 +289,7 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
     chmod 644 "$dns_conf"
 
   elif [ "$file_name" = "example.env" ]; then
-    wget -O "$tmp_file" "$MY_REPO/$file_name"
+    wget -qO "$tmp_file" "$MY_REPO/$file_name"
     if ! check_hash "$tmp_file" CONFIG_SHA256; then
       exit 1
     fi
@@ -301,7 +303,7 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
     chmod 640 "$CONFIG_DIR/.env"
 
   elif [ "$file_name" = "RoutingA.txt" ]; then
-    wget -O "$tmp_file" "$MY_REPO/config/RoutingA.txt"
+    wget -qO "$tmp_file" "$MY_REPO/config/RoutingA.txt"
     if ! check_hash "$tmp_file" CONFIG_SHA256; then
       exit 1
     fi
