@@ -276,13 +276,11 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
   dns_conf="/etc/systemd/resolved.conf.d/secure-dns.conf"
   #dest_file="/usr/local/bin/$file_name"
 
-  wget -O "$tmp_file" "$MY_REPO/$file_name"
-  if ! check_hash "$tmp_file" CONFIG_SHA256; then
-    exit 1
-  fi
-
-
   if [ "$file_name" = "secure-dns.conf" ]; then
+    wget -O "$tmp_file" "$MY_REPO/config/dns/secure-dns.conf"
+    if ! check_hash "$tmp_file" CONFIG_SHA256; then
+      exit 1
+    fi
     sed -i "s|__IP__|$IP|g" "$tmp_file"
     mkdir -p /etc/systemd/resolved.conf.d
     cp "$tmp_file" "$dns_conf"
@@ -299,6 +297,10 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
     chmod 640 "$CONFIG_DIR/.env"
 
   elif [ "$file_name" = "RoutingA.txt" ]; then
+    wget -O "$tmp_file" "$MY_REPO/config/RoutingA.txt"
+    if ! check_hash "$tmp_file" CONFIG_SHA256; then
+      exit 1
+    fi
     continue
   fi
 done
