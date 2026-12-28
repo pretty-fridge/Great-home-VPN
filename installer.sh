@@ -1,5 +1,5 @@
 #!/bin/bash
-set -uo pipefail
+set -euo pipefail
 
 V2RAYA_INSTALLER_URL="https://github.com/v2rayA/v2rayA-installer/raw/main/installer.sh"
 MY_REPO="https://raw.githubusercontent.com/pretty-fridge/Great-home-VPN/main"
@@ -159,6 +159,7 @@ set_base_settings() {
 }
 
 configure_env() {
+  local tmp_file="$1"
   ADMIN_PASS="$(openssl rand -hex 10)"
   printf "Настроить уведомления в Matrix? [y/N]: " > /dev/tty
   read -r REPLY < /dev/tty || REPLY=""
@@ -280,7 +281,7 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
   #dest_file="/usr/local/bin/$file_name"
 
   wget -qO "$tmp_file" "$MY_REPO/$file_name"
-  if ! check_hash "$tmp_file" SCRIPTS_SHA256; then
+  if ! check_hash "$tmp_file" CONFIG_SHA256; then
     exit 1
   fi
 
@@ -288,7 +289,7 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
   if [ "$file_name" = "secure-dns.conf" ]; then
     sed -i "s|__IP__|$IP|g" "$tmp_file"
     mkdir -p /etc/systemd/resolved.conf.d
-    cp "$tmp_dns" "$dns_conf"
+    cp "$tmp_file" "$dns_conf"
     chmod 644 "$dns_conf"
 
   elif [ "$file_name" = "example.env" ]; then
@@ -296,16 +297,13 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
       echo "Конфиг файл уже существует — сохраняю текущие настройки."
       continue
     fi
-    configure_env || exit 1
+    configure_env "$tmp_file" || exit 1
     cp "$tmp_file" "$CONFIG_DIR/.env"
     chown "root:matrix-notify" "$CONFIG_DIR/.env"
     chmod 640 "$CONFIG_DIR/.env"
 
   elif [ "$file_name" = "RoutingA.txt" ]; then
     continue
-  else
-    cp "$tmp_file" "$dest_file"
-    chmod 755 "$dest_file"
   fi
 done
 
@@ -329,9 +327,9 @@ else
 fi
 
 systemctl restart systemd-resolved
-systemctl daemon-reload
 systemctl enable --now vpntester.timer
 systemctl try-restart sub-http.service sub-convert.timer vpntester.timer
+systemctl daemon-reload
 
 if [ "$IS_UPDATE" = false ]; then
   print_finish_summary "http://$IP:2017" "$ADMIN_USER" "$ADMIN_PASS"
