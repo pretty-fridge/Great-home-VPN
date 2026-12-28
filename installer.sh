@@ -271,16 +271,12 @@ done
 
 echo "Настраиваю безопасный DNS"
 
-if ! dpkg -s systemd-resolved >/dev/null 2>&1; then
-  apt install -y systemd-resolved
-fi
-
 for file_name in "${!CONFIG_SHA256[@]}"; do
   tmp_file="$TMP_DIR/$file_name"
   dns_conf="/etc/systemd/resolved.conf.d/secure-dns.conf"
   #dest_file="/usr/local/bin/$file_name"
 
-  wget -qO "$tmp_file" "$MY_REPO/$file_name"
+  wget -O "$tmp_file" "$MY_REPO/$file_name"
   if ! check_hash "$tmp_file" CONFIG_SHA256; then
     exit 1
   fi
@@ -307,6 +303,10 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
   fi
 done
 
+
+if ! dpkg -s systemd-resolved >/dev/null 2>&1; then
+  apt install -y systemd-resolved
+fi
 
 
 systemctl enable --now systemd-resolved
