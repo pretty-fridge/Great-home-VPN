@@ -2,7 +2,7 @@
 set -euo pipefail
 
 V2RAYA_INSTALLER_URL="https://github.com/v2rayA/v2rayA-installer/raw/main/installer.sh"
-MY_REPO="https://raw.githubusercontent.com/pretty-fridge/Great-home-VPN/main"
+MY_REPO="https://raw.githubusercontent.com/pretty-fridge/Great-home-VPN/stage"
 V2RAYA_URL="http://127.0.0.1:2017"
 CONFIG_DIR='/etc/great-home-vpn'
 

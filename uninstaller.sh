@@ -22,8 +22,14 @@ if [ -f /etc/resolv.conf.bak ]; then
   mv /etc/resolv.conf.bak /etc/resolv.conf
   systemctl disable --now systemd-resolved 2>/dev/null || true
 else
-  # До установки уже работал systemd-resolved — просто перезапускаем его
+  # Перезапускаем systemd-resolved и проверяем, остался ли рабочий DNS
   systemctl restart systemd-resolved 2>/dev/null || true
+  if ! timeout 3 getent ahosts deb.debian.org >/dev/null 2>&1; then
+    echo "Внимание: после удаления secure-dns.conf DNS не отвечает — прописываю резервный /etc/resolv.conf" >&2
+    systemctl disable --now systemd-resolved 2>/dev/null || true
+    rm -f /etc/resolv.conf
+    printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf
+  fi
 fi
 systemctl daemon-reload
 
