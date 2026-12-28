@@ -1,15 +1,39 @@
 #!/bin/bash
 set -euo pipefail
 
+API_URL="$V2RAYA_URL:2017/api"
+CONFIG_DIR='/etc/great-home-vpn'
+source "$CONFIG_DIR/.env"
+URLS_LIST="$CONFIG_DIR/urls.list"
+
 set_subscription() {
-    source /etc/home-vpn.env
     local payload
 
     payload="$(jq -nc  '{url: "http://127.0.0.1:8099/sub.txt", kind: "subscription","bypassProxy":true}')"
-    curl -sSf -X POST "$V2RAYA_URL:2017/api/import" \
+    curl -sSf -X POST "$API_URL/import" \
     -H "Authorization: Bearer $V2RAYA_TOKEN" \
     -H "Content-Type: application/json" \
     -d "$payload" > /dev/null || echo "Не удалось экспортировать подписку в v2raya" >&2
+}
+
+get_subscription_id() {
+  if ! response=$(curl -sf "$API_URL/touch" -H "Authorization: Bearer $V2RAYA_TOKEN"); then
+    echo "Error: curl failed or server returned HTTP error."
+    return 1
+  fi
+
+  echo "$response" | jq -c '
+    first(
+    .data.touch.subscriptions[]?
+    | select(.address == "http://127.0.0.1:8099/sub.txt")
+    | .id)
+  '
+}
+
+set_subscriptions_settings() {
+  curl -sSf "$API_URL/subscription" \
+    -H "Authorization: Bearer $V2RAYA_TOKEN" \
+    --data-raw '{"subscription":{"updateMode":"at_interval","updateIntervalMinutes":60,"failureIntervalMinutes":1,"allowDirectRecovery":false,"nodeDns":"auto","autoSelect":true,"profileTitle":"Great-home-vpn","id":'"$1"',"_type":"subscription","host":"127.0.0.1:8099","address":"http://127.0.0.1:8099/sub.txt","status":"'"$(date '+%F %T')"'","info":"","servers":[]}}'
 }
 
 generate_touches_payload() {
@@ -33,7 +57,7 @@ generate_touches_payload() {
   ' <<< "$touch_json"
 }
 add_all_servers() {
-  curl -sSf -X PUT "$V2RAYA_URL:2017/api/outboundConnections" \
+  curl -sSf -X PUT "$API_URL/outboundConnections" \
     -H "Authorization: Bearer $V2RAYA_TOKEN" \
     -H "Content-Type: application/json" \
     -d "$1" > /dev/null || echo "Не удалось экспортировать добавить впн сервера" >&2
@@ -46,6 +70,7 @@ if ! [ "$(id -u)" -eq 0 ]; then
 fi
 
 mkdir -p /var/www/sub
+echo "Можно за раз ввести только 1 подписку"
 printf "Введите ссылку на vpn подписку. Поддерживаются только подписки, которые начинаются с https://\n" > /dev/tty
 reply=""
 while [ -z "$reply" ]; do
@@ -57,17 +82,21 @@ while [ -z "$reply" ]; do
     fi
 done
 
-sed -i "s|__VPNURL__|$reply|g" "/usr/local/bin/sub-convert" || { echo "Error: check if the /usr/local/bin/sub-convert file exist"; exit 1; }
-sed -i "s|#sub-convert|sub-convert|g" "/usr/local/bin/vpntester" || { echo "Error: check if the /usr/local/bin/sub-convert file exist"; exit 1; }
+touch "$URLS_LIST"
+
+if ! $(grep -qxF -- "$reply" "$URLS_LIST"); then
+  printf '%s\n' "$reply" >> "$URLS_LIST"
+fi
+#sed -i "s|__VPNURL__|$reply|g" "/usr/local/bin/sub-convert" || { echo "Error: check if the /usr/local/bin/sub-convert file exist"; exit 1; }
 systemctl enable --now sub-http.service || { echo "Error: couldn't enable sub-http.service"; exit 1; }
 systemctl enable --now sub-convert.timer || { echo "Error: couldn't enable sub-convert.timer"; exit 1; }
-
 systemctl start sub-convert.service || { echo "Error: couldn't import vpn subscription"; exit 1; }
-systemctl start sub-http.service
 set_subscription "$reply"
-TOUCH_RESPONSE=$(curl -fsSL -H "Authorization: Bearer $V2RAYA_TOKEN" "$V2RAYA_URL:2017/api/touch")
-PAYLOAD=$(generate_touches_payload "$TOUCH_RESPONSE")
+subscription_id=$(get_subscription_id)
+set_subscriptions_settings "$subscription_id"
 
+TOUCH_RESPONSE=$(curl -fsSL -H "Authorization: Bearer $V2RAYA_TOKEN" "$API_URL/touch")
+PAYLOAD=$(generate_touches_payload "$TOUCH_RESPONSE")
 if add_all_servers "$PAYLOAD"; then
     echo "Настройка успешно завершена, зайдите в v2raya и проверьте корректность импорта подписки и включите ВПН"
 else

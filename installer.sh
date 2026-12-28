@@ -4,6 +4,7 @@ set -uo pipefail
 V2RAYA_INSTALLER_URL="https://github.com/v2rayA/v2rayA-installer/raw/main/installer.sh"
 MY_REPO="https://raw.githubusercontent.com/pretty-fridge/Great-home-VPN/main"
 V2RAYA_URL="http://127.0.0.1:2017"
+CONFIG_DIR='/etc/great-home-vpn'
 
 declare -A SYSTEMD_SHA256=(
   ["sub-convert.service"]="7e6c5224c1e3fcb7535fe8266a5386ced4bb8d4ad5ca89aef5d2e5d116aff9fd"
@@ -16,17 +17,17 @@ declare -A SYSTEMD_SHA256=(
 declare -A SCRIPTS_SHA256=(
   ["sub-convert"]="a817439ebfd53726863ac8b2a9a018f0f72c81289d674f331be1db418de5efab"
   ["vpntester"]="b1a11e1f3e8cd90a2486a4d38adb1e17654045c25b2744cd29dbcedc72f8513e"
-  ["example.env"]="f88d1273cfbf4c022ff3a023881398430b0abbf1ddf1c41faf9210b6996f4ba0"
-  ["RoutingA.txt"]="150259da9ec0875f2c61cf7ec7887e421fa36e1543d1f77efa4ad2a3be9278db"
   ["enable-sub-import"]="6ba0ef72d0700e2283fe98c6f156b81bc52c6a74271b2e2ce834e0dfbec22b77"
 )
 
-declare -A DNS_SHA256=(
+declare -A CONFIG_SHA256=(
   ["secure-dns.conf"]="23861c7ab97acdc2915c886aa12b715775949aa939bb6fa473dd04c0d2f3b398"
+  ["example.env"]="f88d1273cfbf4c022ff3a023881398430b0abbf1ddf1c41faf9210b6996f4ba0"
+  ["RoutingA.txt"]="150259da9ec0875f2c61cf7ec7887e421fa36e1543d1f77efa4ad2a3be9278db"
 )
 
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+TMP_DIR="$(mktemp -d)" || exit 1
+trap 'rm -rf -- "${TMP_DIR:?}"' EXIT
 
 escape_sed_repl() {
   printf '%s\n' "$1" | sed 's/[&|\]/\\&/g'
@@ -154,8 +155,33 @@ set_base_settings() {
   curl -sSf -X PUT "$V2RAYA_URL/api/setting" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"transparent":"pac","transparentType":"tproxy","ipforward":true,"portSharing":false,"tproxyExcludedInterfaces":"docker*,veth*,wg*,ppp*,br-*","tunAutoRoute":true,"tunRouteShellType":"","tunRouteShellPath":"","tunSetupScript":"","tunTeardownScript":"","tunExcludeProcesses":"","pacMode":"routingA","pacAutoUpdateMode":"none","pacAutoUpdateIntervalHour":0,"subscriptionAutoUpdateMode":"auto_update_at_intervals","subscriptionAutoUpdateIntervalHour":1,"proxyModeWhenSubscribe":"proxy","tcpFastOpen":"default","logLevel":"info","inboundSniffing":"http,tls,quic","routeOnly":false,"muxOn":"no","mux":8}' > /dev/null || return 1
+  -d '{"transparent":"pac","transparentType":"tproxy","ipforward":true,"portSharing":false,"tproxyExcludedInterfaces":"docker*,veth*,wg*,ppp*,br-*","tunAutoRoute":true,"tunRouteShellType":"","tunRouteShellPath":"","tunSetupScript":"","tunTeardownScript":"","tunExcludeProcesses":"","pacMode":"routingA","pacAutoUpdateMode":"none","pacAutoUpdateIntervalHour":0,"subscriptionAutoUpdateMode":"auto_update_at_intervals","subscriptionAutoUpdateIntervalHour":1,"proxyModeWhenSubscribe":"proxy","tcpFastOpen":"default","logLevel":"info","inboundSniffing":"http,tls,quic","routeOnly":false,"muxOn":"no","mux":8, "dnsMode":"off"}' > /dev/null || return 1
 }
+
+configure_env() {
+  ADMIN_PASS="$(openssl rand -hex 10)"
+  printf "Настроить уведомления в Matrix? [y/N]: " > /dev/tty
+  read -r REPLY < /dev/tty || REPLY=""
+
+  case "${REPLY,,}" in
+    y|yes|д|да)
+      set_matrix_notify "$tmp_file"
+      ;;
+    *)
+      ;;
+  esac
+
+  TOKEN="$(take_v2raya_token)"
+  if [ -z "$TOKEN" ]; then
+    echo "Error: couldn't get v2raya token" >&2
+    return 1
+  fi
+
+  sed -i "s|__V2RAYA_TOKEN__|$TOKEN|g" "$tmp_file"
+}
+
+
+
 # Проверка прав root
 if [ "$(id -u)" -ne 0 ]; then
   echo "Запустите скрипт с использованием прав sudo" >&2
@@ -163,7 +189,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 IS_UPDATE=false
-if [ -f "/etc/home-vpn.env" ]; then
+if [ -f "$CONFIG_DIR/.env" ]; then
   IS_UPDATE=true
   echo "Запуск в режиме обновления..."
 fi
@@ -189,10 +215,12 @@ if ! sh -c "$(wget -qO- "$V2RAYA_INSTALLER_URL")" @ --with-xray; then
   echo "Ошибка при выполнении установщика v2rayA." >&2
   exit 1
 fi
-
+echo "Все инструкции выше вам выполнять не нужно. Скрипт выполняет их автоматически"
+sleep 2
 systemctl enable --now v2raya
 wait_for_v2raya
 groupadd -f matrix-notify
+mkdir -p /etc/great-home-vpn
 
 # Загрузка и проверка хеша для systemd файлов
 echo "Загружаю и проверяю systemd конфиги"
@@ -237,35 +265,42 @@ for file_name in "${!SCRIPTS_SHA256[@]}"; do
   if ! check_hash "$tmp_file" SCRIPTS_SHA256; then
     exit 1
   fi
+done
 
-  if [ "$file_name" = "example.env" ]; then
+
+echo "Настраиваю безопасный DNS"
+
+if ! dpkg -s systemd-resolved >/dev/null 2>&1; then
+  apt install -y systemd-resolved
+fi
+
+for file_name in "${!CONFIG_SHA256[@]}"; do
+  tmp_file="$TMP_DIR/$file_name"
+  dns_conf="/etc/systemd/resolved.conf.d/secure-dns.conf"
+  #dest_file="/usr/local/bin/$file_name"
+
+  wget -qO "$tmp_file" "$MY_REPO/$file_name"
+  if ! check_hash "$tmp_file" SCRIPTS_SHA256; then
+    exit 1
+  fi
+
+
+  if [ "$file_name" = "secure-dns.conf" ]; then
+    sed -i "s|__IP__|$IP|g" "$tmp_file"
+    mkdir -p /etc/systemd/resolved.conf.d
+    cp "$tmp_dns" "$dns_conf"
+    chmod 644 "$dns_conf"
+
+  elif [ "$file_name" = "example.env" ]; then
     if [ "$IS_UPDATE" = true ]; then
-      echo "Файл /etc/home-vpn.env уже существует — сохраняю текущие настройки."
+      echo "Конфиг файл уже существует — сохраняю текущие настройки."
       continue
     fi
+    configure_env || exit 1
+    cp "$tmp_file" "$CONFIG_DIR/.env"
+    chown "root:matrix-notify" "$CONFIG_DIR/.env"
+    chmod 640 "$CONFIG_DIR/.env"
 
-    ADMIN_PASS="$(openssl rand -hex 10)"
-    printf "Настроить уведомления в Matrix? [y/N]: " > /dev/tty
-    read -r REPLY < /dev/tty || REPLY=""
-
-    case "${REPLY,,}" in
-      y|yes|д|да)
-        set_matrix_notify "$tmp_file"
-        ;;
-      *)
-        ;;
-    esac
-
-    TOKEN="$(take_v2raya_token)"
-    if [ -z "$TOKEN" ]; then
-      echo "Error: couldn't get v2raya token" >&2
-      exit 1
-    fi
-
-    sed -i "s|__V2RAYA_TOKEN__|$TOKEN|g" "$tmp_file"
-    cp "$tmp_file" "/etc/home-vpn.env"
-    chown "root:matrix-notify" "/etc/home-vpn.env"
-    chmod 640 "/etc/home-vpn.env"
   elif [ "$file_name" = "RoutingA.txt" ]; then
     continue
   else
@@ -273,24 +308,8 @@ for file_name in "${!SCRIPTS_SHA256[@]}"; do
     chmod 755 "$dest_file"
   fi
 done
-echo "Настраиваю безопасный DNS"
 
-if ! dpkg -s systemd-resolved >/dev/null 2>&1; then
-  apt install -y systemd-resolved
-fi
 
-tmp_dns="$TMP_DIR/secure-dns.conf"
-dns_conf="/etc/systemd/resolved.conf.d/secure-dns.conf"
-wget -qO "$tmp_dns" "$MY_REPO/dns_conf/secure-dns.conf"
-
-if ! check_hash "$tmp_dns" DNS_SHA256; then
-  exit 1
-fi
-
-sed -i "s|__IP__|$IP|g" "$tmp_dns"
-mkdir -p /etc/systemd/resolved.conf.d
-cp "$tmp_dns" "$dns_conf"
-chmod 644 "$dns_conf"
 
 systemctl enable --now systemd-resolved
 if [ ! -L /etc/resolv.conf ] || [ "$(readlink -f /etc/resolv.conf)" != "/run/systemd/resolve/stub-resolv.conf" ]; then

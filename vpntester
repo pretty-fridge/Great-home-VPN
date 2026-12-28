@@ -1,17 +1,16 @@
 #!/bin/bash
 
-source /etc/home-vpn.env
+CONFIG_DIR='/etc/great-home-vpn'
+source "$CONFIG_DIR/.env"
 API_URL="$V2RAYA_URL:2017/api"
 
-get_subscriptions() {
+get_connected_servers() {
 	local response
 
 	if ! response=$(curl -sf "$API_URL/touch" -H "Authorization: Bearer $V2RAYA_TOKEN"); then
 		echo "Error: curl failed or server returned HTTP error."
 		return 1
 	fi
-
-	jq '.data.touch.subscriptions[].servers[].id' <<< "$response"
 
 }
 
@@ -21,29 +20,42 @@ is_running(){
 	jq '.data.running' <<< "$response"
 }
 
+
 test_connection() {
 	curl -fsS --max-time 3 -o /dev/null "http://www.youtube.com/generate_204" 2>/dev/null || return 1
 	curl -fsS --max-time 3 -o /dev/null "https://api.telegram.org/" 2>/dev/null || return 1
-	#curl -fsS --max-time 3 -o /dev/null "https://chatgpt.com" 2>/dev/null|| return 1
-	#curl -fsS --max-time 3 -o /dev/null "https://claude.com" 2>/dev/null|| return 1
+	return 0
+}
+
+test_servers() {
+	whiches="$1"
+	curl -fSs "$V2RAYA_URL/nodeLatency" \
+	-H "Authorization: Bearer $V2RAYA_TOKEN" \
+	--data-urlencode "whiches=${whiches}" || return 1
 
 	return 0
 }
 
 select_server(){
+	local payload
+	payload="$1"
 	curl -Ssf -X PUT "$API_URL/outboundSelection" \
 	-H "Authorization: Bearer $V2RAYA_TOKEN" \
 	-H "Content-Type: application/json" \
-	-d '{"outbound":"proxy","which":{"_type":"subscriptionServer","id":'"$1"',"sub":0,"Link":"","outbound":"proxy"}}' \
+	--data-raw "$payload" \
 	> /dev/null
 }
 
 update_subscriptions(){
-	curl -sSf -X PUT "$API_URL/subscription" \
-	-H "Authorization: Bearer $V2RAYA_TOKEN" \
-	-H "Content-Type: application/json" \
-	-d '{"_type":"subscription","id":1}' \
-	> /dev/null
+	local subscriptions
+	subscriptions=$(get_connected_servers | jq '[.data.touch.subscriptions[]] | length')
+	for ((i = 1; i < subscriptions; i++)); do
+		curl -sSf -X PUT "$API_URL/subscription" \
+		-H "Authorization: Bearer $V2RAYA_TOKEN" \
+		-H "Content-Type: application/json" \
+		-d '{"_type":"subscription","id":'"$i"'}' \
+		> /dev/null
+	done
 }
 
 send_alert(){
@@ -70,29 +82,36 @@ disable_vpn(){
 	> /dev/null
 }
 
-find_alive(){
-	local output
+get_min_ping_server() {
+	servers="$1"
 
-	output=$(get_subscriptions) || {
+	echo "$servers" | jq -c '
+		.data.whiches
+		| map(select((.pingLatency // "") | test("^[0-9]+ms$")))
+		| min_by(.pingLatency | rtrimstr("ms") | tonumber)
+		// empty
+	'
+}
+
+find_alive(){
+	local whiches
+	whiches=$(get_connected_servers | jq -c '.data.touch.connectedServer') || {
 		echo "Error: curl failed or server returned HTTP error."
 		return 1
 	}
 
-	mapfile -t ids <<< "$output"
+	tested=$(test_servers "$whiches") || {
+		echo "Не удалось протестировать доступность VPN серверов"
+		return 1
+	}
 
-	for id in "${ids[@]}"; do
-		select_server "$id" || {
-			echo "Failed to select server $id"
-			continue
-		}
+	server=$(get_min_ping_server "$tested")
+	if [[ -z "$server" ]]; then
+		echo "Нет ни одного доступного сервера"
+		return 2
+	fi
+	echo "$server"
 
-		sleep 3
-		if test_connection; then
-			echo "Server $id is available"
-			return 0
-		fi
-	done
-	return 1
 }
 
 count_servers() {
@@ -144,19 +163,22 @@ main() {
 		return 0
 	fi
 
-	if test_connection; then
+	if test_servers; then
 		echo "Active server is available"
 		return 0
 	fi
 
-	if ! find_alive; then
+	response=$(find_alive) || return 1
+	exit_code=$?
+
+	if (( exit_code == 2 )); then
 		echo "update subscriptions"
 		update_subscriptions
-		sleep 2
-		add_servers
+		#add_servers
 		echo "Let's find alive servers"
-		find_alive || { echo "All VPN servers unavailable, VPN will be disabled"; return 1; }
+		response=$(find_alive) || { echo "All VPN servers unavailable, VPN will be disabled"; return 1; }
 	fi
+	select_server "$response"
 }
 
 if out=$(main 2>&1); then

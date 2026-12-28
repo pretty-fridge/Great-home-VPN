@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-URL="__VPNURL__"
+CONFIG_DIR='/etc/great-home-vpn'
+URLS_LIST="$CONFIG_DIR/urls.list"
+
+mapfile -t urls < "$URLS_LIST"
 HWID="127e7497eb1e40089899af0443676171"
 OUTDIR=/var/www/sub
 mkdir -p "$OUTDIR"
 #TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
+: > "$OUTDIR/sub.txt"
 
-curl --max-time 30 -A "v2rayN/6.0" \
-  -H "x-hwid: $HWID" -H "x-device-os: Linux" \
-  -H "x-ver-os: Ubuntu 24.04" -H "x-device-model: Server" \
-  "$URL" -o "$OUTDIR/sub.txt"
+for url in "${urls[@]}"; do
+  curl --max-time 30 -A "v2rayN/6.0" \
+    -H "x-hwid: $HWID" -H "x-device-os: Linux" \
+    -H "x-ver-os: Ubuntu 24.04" -H "x-device-model: Server" \
+    -- "$url" >> "$OUTDIR/sub.txt"
 
+  printf '\n' >> "$OUTDIR/sub.txt"
+done
 echo "готово: $(base64 -d "$OUTDIR/sub.txt" | wc -l) серверов"
