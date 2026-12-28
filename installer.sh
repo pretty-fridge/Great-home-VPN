@@ -287,6 +287,10 @@ for file_name in "${!CONFIG_SHA256[@]}"; do
     chmod 644 "$dns_conf"
 
   elif [ "$file_name" = "example.env" ]; then
+    wget -O "$tmp_file" "$MY_REPO/$file_name"
+    if ! check_hash "$tmp_file" CONFIG_SHA256; then
+      exit 1
+    fi
     if [ "$IS_UPDATE" = true ]; then
       echo "Конфиг файл уже существует — сохраняю текущие настройки."
       continue
