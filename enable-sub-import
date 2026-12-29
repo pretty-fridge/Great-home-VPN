@@ -1,9 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-API_URL="$V2RAYA_URL:2017/api"
 CONFIG_DIR='/etc/great-home-vpn'
 source "$CONFIG_DIR/.env"
+API_URL="$V2RAYA_URL:2017/api"
 URLS_LIST="$CONFIG_DIR/urls.list"
 
 set_subscription() {
@@ -31,7 +31,7 @@ get_subscription_id() {
 }
 
 set_subscriptions_settings() {
-  curl -sSf "$API_URL/subscription" \
+  curl -sSf -X PATCH "$API_URL/subscription" \
     -H "Authorization: Bearer $V2RAYA_TOKEN" \
     --data-raw '{"subscription":{"updateMode":"at_interval","updateIntervalMinutes":60,"failureIntervalMinutes":1,"allowDirectRecovery":false,"nodeDns":"auto","autoSelect":true,"profileTitle":"Great-home-vpn","id":'"$1"',"_type":"subscription","host":"127.0.0.1:8099","address":"http://127.0.0.1:8099/sub.txt","status":"'"$(date '+%F %T')"'","info":"","servers":[]}}'
 }

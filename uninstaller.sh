@@ -11,7 +11,9 @@ sleep 3
 systemctl disable --now sub-convert.timer sub-http.service vpntester.timer 2>/dev/null || true
 rm -f /etc/systemd/system/{sub-convert.service,sub-convert.timer,sub-http.service,vpntester.service,vpntester.timer}
 rm -f /usr/local/bin/{vpntester,sub-convert,enable-sub-import}
-rm -f /etc/home-vpn.env
+rm -f /etc/great-home-vpn/.env
+echo "Файл с вашими подписками намерено не удалён, можете сделать это сами командой sudo rm -f /etc/great-home-vpn/urls.list"
+echo "Или можете посмотреть его командой cat /etc/great-home-vpn/urls.list"
 rm -rf /usr/local/etc/v2raya
 rm -f /etc/sysctl.d/99-v2raya-gateway.conf
 rm -f /etc/systemd/resolved.conf.d/secure-dns.conf
