@@ -33,7 +33,7 @@ get_subscription_id() {
 set_subscriptions_settings() {
   curl -sSf -X PATCH "$API_URL/subscription" \
     -H "Authorization: Bearer $V2RAYA_TOKEN" \
-    --data-raw '{"subscription":{"updateMode":"at_interval","updateIntervalMinutes":60,"failureIntervalMinutes":1,"allowDirectRecovery":false,"nodeDns":"auto","autoSelect":true,"profileTitle":"Great-home-vpn","id":'"$1"',"_type":"subscription","host":"127.0.0.1:8099","address":"http://127.0.0.1:8099/sub.txt","status":"'"$(date '+%F %T')"'","info":"","servers":[]}}' > /dev/null
+    --data-raw '{"subscription":{"updateMode":"interval_failsafe","updateIntervalMinutes":60,"failureIntervalMinutes":2,"allowDirectRecovery":false,"nodeDns":"auto","autoSelect":true,"id":'"$1"',"_type":"subscription","host":"127.0.0.1:8099","address":"http://127.0.0.1:8099/sub.txt","status":"'"$(date '+%F %T')"'","info":"","servers":[]}}' > /dev/null
 }
 
 generate_touches_payload() {
@@ -63,6 +63,26 @@ add_all_servers() {
     -d "$1" > /dev/null || echo "Не удалось экспортировать добавить впн сервера" >&2
 }
 
+get_connected_servers() {
+	local response
+	if ! response=$(curl -Ssf "$API_URL/touch" -H "Authorization: Bearer $V2RAYA_TOKEN"); then
+		echo "Error: curl failed or server returned HTTP error."
+		return 1
+	fi
+}
+
+update_subscriptions(){
+	local subscriptions
+	subscriptions=$(get_connected_servers | jq '[.data.touch.subscriptions[]] | length')
+	for ((i = 1; i < subscriptions; i++)); do
+		curl -sSf -X PUT "$API_URL/subscription" \
+		-H "Authorization: Bearer $V2RAYA_TOKEN" \
+		-H "Content-Type: application/json" \
+		-d '{"_type":"subscription","id":'"$i"'}' \
+		> /dev/null
+	done
+}
+
 
 if ! [ "$(id -u)" -eq 0 ]; then
     echo "Запустите скрипт с использованием прав sudo" >&2
@@ -90,10 +110,18 @@ fi
 #sed -i "s|__VPNURL__|$reply|g" "/usr/local/bin/sub-convert" || { echo "Error: check if the /usr/local/bin/sub-convert file exist"; exit 1; }
 systemctl enable --now sub-http.service || { echo "Error: couldn't enable sub-http.service"; exit 1; }
 systemctl enable --now sub-convert.timer || { echo "Error: couldn't enable sub-convert.timer"; exit 1; }
-systemctl start sub-convert.service || { echo "Error: couldn't import vpn subscription"; exit 1; }
-set_subscription "$reply"
+
 subscription_id=$(get_subscription_id)
-set_subscriptions_settings "$subscription_id"
+
+if [[ -z "$subscription_id" ]]; then
+  systemctl start sub-convert.service || { echo "Error: couldn't import vpn subscription"; exit 1; }
+  set_subscriptions_settings "$subscription_id"
+  set_subscription "$reply"
+else
+  systemctl start sub-convert.service || { echo "Error: couldn't import vpn subscription"; exit 1; }
+fi
+
+update_subscriptions
 
 TOUCH_RESPONSE=$(curl -fsSL -H "Authorization: Bearer $V2RAYA_TOKEN" "$API_URL/touch")
 PAYLOAD=$(generate_touches_payload "$TOUCH_RESPONSE")
