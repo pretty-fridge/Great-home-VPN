@@ -17,7 +17,7 @@ declare -A SYSTEMD_SHA256=(
 declare -A SCRIPTS_SHA256=(
   ["sub-convert"]="d4b1e002924e42b8c2f0154db63a9381efe6f001da9366d64c971fe816612b93"
   ["vpntester"]="81206100dda8239fd9dcbd56066c117736df8f9741790d7fef67920de412fdd5"
-  ["enable-sub-import"]="a59e69c970f06705daf74f8352e1aed050f92c133a2b7f6c1f1b682608f97b8e"
+  ["enable-sub-import"]="0a7b9a01cde79ea7f3106013632b6dc542400c76d248a5589e7692aea632561f"
 )
 
 declare -A CONFIG_SHA256=(
