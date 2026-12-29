@@ -1,4 +1,5 @@
 #!/bin/bash
+set -o pipefail
 
 CONFIG_DIR='/etc/great-home-vpn'
 source "$CONFIG_DIR/.env"
@@ -8,18 +9,18 @@ get_connected_servers() {
 	local response
 
 	if ! response=$(curl -sf "$API_URL/touch" -H "Authorization: Bearer $V2RAYA_TOKEN"); then
-		echo "Error: curl failed or server returned HTTP error."
+		echo "Error: curl failed or server returned HTTP error." >&2
 		return 1
 	fi
 
+	printf '%s\n' "$response"
 }
 
-is_running(){
+is_running() {
 	local response
-	response=$(curl -sSf "$API_URL/touch" -H "Authorization: Bearer $V2RAYA_TOKEN")
-	jq '.data.running' <<< "$response"
+	response=$(curl -sSf "$API_URL/touch" -H "Authorization: Bearer $V2RAYA_TOKEN") || return 1
+	jq -r '.data.running // empty' <<< "$response"
 }
-
 
 test_connection() {
 	curl -fsS --max-time 2 -o /dev/null "http://www.youtube.com/generate_204" 2>/dev/null || return 1
@@ -28,164 +29,179 @@ test_connection() {
 }
 
 test_servers() {
-	whiches="$1"
-	curl -fSs "$V2RAYA_URL/nodeLatency" \
-	-H "Authorization: Bearer $V2RAYA_TOKEN" \
-	--data-urlencode "whiches=${whiches}" || return 1
-
-	return 0
+	local whiches="$1"
+	curl -fSsG --max-time 120 "$API_URL/nodeLatency" \
+		-H "Authorization: Bearer $V2RAYA_TOKEN" \
+		--data-urlencode "whiches=${whiches}"
 }
 
-select_server(){
+select_server() {
 	local payload
-	payload="$1"
-	curl -Ssf -X PUT "$API_URL/outboundSelection" \
-	-H "Authorization: Bearer $V2RAYA_TOKEN" \
-	-H "Content-Type: application/json" \
-	--data-raw "$payload" \
-	> /dev/null
-}
+	payload=$(jq -nc --argjson w "$1" '{outbound: ($w.outbound // "proxy"), which: $w}') || return 1
 
-update_subscriptions(){
-	local subscriptions
-	subscriptions=$(get_connected_servers | jq '[.data.touch.subscriptions[]] | length')
-	for ((i = 1; i < subscriptions; i++)); do
-		curl -sSf -X PUT "$API_URL/subscription" \
+	curl -Ssf -X PUT "$API_URL/outboundSelection" \
 		-H "Authorization: Bearer $V2RAYA_TOKEN" \
 		-H "Content-Type: application/json" \
-		-d '{"_type":"subscription","id":'"$i"'}' \
+		--data-raw "$payload" \
 		> /dev/null
+}
+
+update_subscriptions() {
+	local ids id
+	ids=$(get_connected_servers | jq -r '.data.touch.subscriptions[]?.id') || return 1
+
+	for id in $ids; do
+		curl -sSf -X PUT "$API_URL/subscription" \
+			-H "Authorization: Bearer $V2RAYA_TOKEN" \
+			-H "Content-Type: application/json" \
+			-d "{\"_type\":\"subscription\",\"id\":$id,\"bypassProxy\":true}" \
+			> /dev/null || echo "Не удалось обновить подписку id=$id" >&2
 	done
 }
 
-send_alert(){
-	local TXN ROOM_ENC PAYLOAD
-
+send_alert() {
+	local TXN ROOM_ENC PAYLOAD ALERT_SERVICE
+	if [[ -z "${HS:-}" || "$HS" == "__MATRIX_SERVER__" ]]; then
+		return 0
+	fi
 	ALERT_SERVICE="v2rayA updater"
 	TXN="$(date +%s%N)-$$"
 	ROOM_ENC=$(printf '%s' "$ROOM" | jq -sRr @uri)
 	PAYLOAD=$(jq -n --arg b "[$ALERT_SERVICE] $*" '{msgtype:"m.text", body:$b}')
 
 	curl -sSf --max-time 15 \
-	-X PUT \
-	-H "Authorization: Bearer $TOKEN" \
-	-H 'Content-Type: application/json' \
-	-d "$PAYLOAD" \
-	"$HS/_matrix/client/v3/rooms/$ROOM_ENC/send/m.room.message/$TXN" \
-	>/dev/null
+		-X PUT \
+		-H "Authorization: Bearer $TOKEN" \
+		-H 'Content-Type: application/json' \
+		-d "$PAYLOAD" \
+		"$HS/_matrix/client/v3/rooms/$ROOM_ENC/send/m.room.message/$TXN" \
+		> /dev/null
 }
 
-disable_vpn(){
+disable_vpn() {
 	curl -Ssf -X DELETE "$API_URL/v2ray" \
-	-H "Authorization: Bearer $V2RAYA_TOKEN" \
-	-H "Content-Type: application/json" \
-	> /dev/null
+		-H "Authorization: Bearer $V2RAYA_TOKEN" \
+		-H "Content-Type: application/json" \
+		> /dev/null
 }
 
 get_min_ping_server() {
-	servers="$1"
+	local servers="$1"
 
-	echo "$servers" | jq -c '
+	jq -c '
 		.data.whiches
 		| map(select((.pingLatency // "") | test("^[0-9]+ms$")))
 		| min_by(.pingLatency | rtrimstr("ms") | tonumber)
 		// empty
-	'
+	' <<< "$servers"
 }
 
-find_alive(){
-	local whiches
+find_alive() {
+	local whiches tested server
+
 	whiches=$(get_connected_servers | jq -c '.data.touch.connectedServer') || {
-		echo "Error: curl failed or server returned HTTP error."
+		echo "Error: curl failed or server returned HTTP error." >&2
 		return 1
 	}
 
+	if [[ -z "$whiches" || "$whiches" == "[]" || "$whiches" == "null" ]]; then
+		echo "Нет подключённых серверов для проверки" >&2
+		return 1
+	fi
+
 	tested=$(test_servers "$whiches") || {
-		echo "Не удалось протестировать доступность VPN серверов"
+		echo "Не удалось протестировать доступность VPN серверов" >&2
 		return 1
 	}
 
 	server=$(get_min_ping_server "$tested")
 	if [[ -z "$server" ]]; then
-		echo "Нет ни одного доступного сервера"
+		echo "Нет ни одного доступного сервера" >&2
 		return 2
 	fi
-	echo "$server"
 
+	printf '%s\n' "$server"
 }
 
 count_servers() {
 	local response
 
 	response=$(curl -sf "$API_URL/touch" \
-	-H "Authorization: Bearer $V2RAYA_TOKEN")
+		-H "Authorization: Bearer $V2RAYA_TOKEN") || return 1
 
-	jq -r '[.data.touch.subscriptions[]?.servers[]?] | length' <<<"$response"
+	jq -r '[.data.touch.subscriptions[]?.servers[]?] | length' <<< "$response"
 }
 
 build_servers_payload() {
-  local n="$1"
-  local outbound="${2:-proxy}"
-  local sub="${3:-0}"
+	local n="$1"
+	local outbound="${2:-proxy}"
+	local sub="${3:-0}"
 
-  jq -nc \
-    --arg outbound "$outbound" \
-    --argjson n "$n" \
-    --argjson sub "$sub" '
-    {
-      outbound: $outbound,
-      touches: [
-        range(1; $n + 1) | {
-          id: .,
-          _type: "subscriptionServer",
-          sub: $sub
-        }
-      ]
-    }
-  '
+	jq -nc \
+		--arg outbound "$outbound" \
+		--argjson n "$n" \
+		--argjson sub "$sub" '
+		{
+			outbound: $outbound,
+			touches: [
+				range(1; $n + 1) | {
+					id: .,
+					_type: "subscriptionServer",
+					sub: $sub
+				}
+			]
+		}
+	'
 }
 
 add_servers() {
-	local n=$(count_servers)
-	local payload=$(build_servers_payload "$n")
+	local n payload
+	n=$(count_servers) || return 1
+	payload=$(build_servers_payload "$n")
 
 	curl -sSf -X PUT "$API_URL/outboundConnections" \
-	-H "Authorization: Bearer $V2RAYA_TOKEN" \
-	-H "Content-Type: application/json" \
-	-d "$payload" \
-	> /dev/null
+		-H "Authorization: Bearer $V2RAYA_TOKEN" \
+		-H "Content-Type: application/json" \
+		-d "$payload" \
+		> /dev/null
 }
 
 main() {
+	local response exit_code=0
 
-	if [ "$(is_running)" == "false" ]; then
+	if [ "$(is_running)" = "false" ]; then
 		echo "VPN is already disabled"
 		return 0
 	fi
 
-	if test_connection; then
-		echo "Active server is available"
-		return 0
-	fi
+	#if test_connection; then
+	#	echo "Active server is available"
+	#	return 0
+	#fi
 
-	response=$(find_alive) || return 1
-	exit_code=$?
+	response=$(find_alive) || exit_code=$?
 
-	if (( exit_code == 2 )); then
-		echo "update subscriptions"
-		update_subscriptions
+	if (( exit_code == 1 )); then
+		return 1
+	elif (( exit_code == 2 )); then
+		echo "Updating subscriptions..."
+		update_subscriptions || return 1
 		#add_servers
-		echo "Let's find alive servers"
-		response=$(find_alive) || { echo "All VPN servers unavailable, VPN will be disabled"; return 1; }
+		echo "Searching for alive servers..."
+		response=$(find_alive) || {
+			echo "All VPN servers unavailable, VPN will be disabled"
+			return 1
+		}
 	fi
+
 	select_server "$response"
 }
 
 if out=$(main 2>&1); then
-    printf '%s\n' "$out"
+	printf '%s\n' "$out"
 else
-    printf '%s\n' "$out" >&2
-    #disable_vpn
-    send_alert "Couldn't update subscription or connect to VPN server:"$'\n\n'"$out"
-    exit 1
+	printf '%s\n' "$out" >&2
+	#disable_vpn
+	send_alert "Couldn't update subscription or connect to VPN server:"$'\n\n'"$out"
+	exit 1
 fi
