@@ -155,7 +155,7 @@ set_base_settings() {
   curl -sSf -X PUT "$V2RAYA_URL/api/setting" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"transparent":"pac","transparentType":"tproxy","ipforward":true,"portSharing":false,"tproxyExcludedInterfaces":"docker*,veth*,wg*,ppp*,br-*","tunAutoRoute":true,"tunRouteShellType":"","tunRouteShellPath":"","tunSetupScript":"","tunTeardownScript":"","tunExcludeProcesses":"","pacMode":"routingA","pacAutoUpdateMode":"none","pacAutoUpdateIntervalHour":0,"subscriptionAutoUpdateMode":"auto_update_at_intervals","subscriptionAutoUpdateIntervalHour":1,"proxyModeWhenSubscribe":"direct","tcpFastOpen":"default","logLevel":"info","nodeProbeMode":"proxy","nodeProbeUrl":"http://www.youtube.com/generate_204","inboundSniffing":"http,tls,quic","routeOnly":false,"muxOn":"no","mux":8}' > /dev/null || return 1
+  -d '{"transparent":"pac","transparentType":"tproxy","ipforward":true,"portSharing":false,"tproxyExcludedInterfaces":"docker*,veth*,wg*,ppp*,br-*","tunAutoRoute":true,"tunRouteShellType":"","tunRouteShellPath":"","tunSetupScript":"","tunTeardownScript":"","tunExcludeProcesses":"","pacMode":"routingA","pacAutoUpdateMode":"none","pacAutoUpdateIntervalHour":0,"subscriptionAutoUpdateMode":"auto_update_at_intervals","subscriptionAutoUpdateIntervalHour":1,"proxyModeWhenSubscribe":"direct","tcpFastOpen":"default","logLevel":"info","nodeProbeMode":"proxy","nodeProbeUrl":"http://www.youtube.com/generate_204","inboundSniffing":"http,tls,quic","routeOnly":false,"muxOn":"no","mux":8,"dnsMode":"off"}' > /dev/null || return 1
 }
 
 configure_env() {
