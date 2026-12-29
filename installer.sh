@@ -17,7 +17,7 @@ declare -A SYSTEMD_SHA256=(
 declare -A SCRIPTS_SHA256=(
   ["sub-convert"]="d4b1e002924e42b8c2f0154db63a9381efe6f001da9366d64c971fe816612b93"
   ["vpntester"]="81206100dda8239fd9dcbd56066c117736df8f9741790d7fef67920de412fdd5"
-  ["enable-sub-import"]="0a7b9a01cde79ea7f3106013632b6dc542400c76d248a5589e7692aea632561f"
+  ["enable-sub-import"]="8c13126d6069849a12cb13c42085685bfa12f50a56bc641613c278bd42f87216"
 )
 
 declare -A CONFIG_SHA256=(
@@ -155,7 +155,7 @@ set_base_settings() {
   curl -sSf -X PUT "$V2RAYA_URL/api/setting" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"transparent":"pac","transparentType":"tproxy","ipforward":true,"portSharing":false,"tproxyExcludedInterfaces":"docker*,veth*,wg*,ppp*,br-*","tunAutoRoute":true,"tunRouteShellType":"","tunRouteShellPath":"","tunSetupScript":"","tunTeardownScript":"","tunExcludeProcesses":"","pacMode":"routingA","pacAutoUpdateMode":"none","pacAutoUpdateIntervalHour":0,"subscriptionAutoUpdateMode":"auto_update_at_intervals","subscriptionAutoUpdateIntervalHour":1,"proxyModeWhenSubscribe":"proxy","tcpFastOpen":"default","logLevel":"info","inboundSniffing":"http,tls,quic","routeOnly":false,"muxOn":"no","mux":8, "dnsMode":"off"}' > /dev/null || return 1
+  -d '{"transparent":"pac","transparentType":"tproxy","ipforward":true,"portSharing":false,"tproxyExcludedInterfaces":"docker*,veth*,wg*,ppp*,br-*","tunAutoRoute":true,"tunRouteShellType":"","tunRouteShellPath":"","tunSetupScript":"","tunTeardownScript":"","tunExcludeProcesses":"","pacMode":"routingA","pacAutoUpdateMode":"none","pacAutoUpdateIntervalHour":0,"subscriptionAutoUpdateMode":"auto_update_at_intervals","subscriptionAutoUpdateIntervalHour":1,"proxyModeWhenSubscribe":"direct","tcpFastOpen":"default","logLevel":"info","nodeProbeMode":"proxy","nodeProbeUrl":"http://www.youtube.com/generate_204","inboundSniffing":"http,tls,quic","routeOnly":false,"muxOn":"no","mux":8}' > /dev/null || return 1
 }
 
 configure_env() {
