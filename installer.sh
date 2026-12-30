@@ -11,7 +11,7 @@ declare -A SYSTEMD_SHA256=(
   ["sub-convert.timer"]="d49ff5ad2574460768503b3b2db09d16164b9de7397bedf9dcd6d68b3d224836"
   ["sub-http.service"]="57394aeddca15f8969d1c699d27e944d39c742ced9ec4e9a4c8d315fc437ad93"
   ["vpntester.service"]="e3c6f2fbdf9c294130639c709af9523123e6b3bb766a04068bfbaec1c5c5b0a7"
-  ["vpntester.timer"]="19affc845db52eb2414a85794ff8746737b69492ffb6bed3527c65086e7d47de"
+  ["vpntester.timer"]="5494d4a552c1e5ee3f66ad765b6be70cc8f2abc72674985b265233772fb4a60c"
 )
 
 declare -A SCRIPTS_SHA256=(
